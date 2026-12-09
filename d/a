@@ -1,1 +1,61 @@
+import numpy as np
 
+def trimf(x, params):
+    a, b, c = params
+    y = np.zeros_like(x, dtype=float)
+    if b != a:
+        idx = (x >= a) & (x <= b)
+        y[idx] = (x[idx] - a) / (b - a)
+    if c != b:
+        idx = (x >= b) & (x <= c)
+        y[idx] = (c - x[idx]) / (c - b)
+    if a == b:
+        y[x == a] = 1.0
+    if b == c:
+        y[x == c] = 1.0
+    return y
+
+# 1. Variables & Ranges
+temp_u = np.arange(0, 41, 1)
+hum_u = np.arange(0, 101, 1)
+fan_u = np.arange(0, 101, 1)
+
+# 2. Membership Functions
+temp_cold = trimf(temp_u, [0, 0, 20])
+temp_warm = trimf(temp_u, [10, 25, 35])
+temp_hot  = trimf(temp_u, [25, 40, 40])
+
+hum_dry    = trimf(hum_u, [0, 0, 50])
+hum_normal = trimf(hum_u, [20, 50, 80])
+hum_wet    = trimf(hum_u, [50, 100, 100])
+
+fan_slow   = trimf(fan_u, [0, 0, 50])
+fan_medium = trimf(fan_u, [20, 50, 80])
+fan_fast   = trimf(fan_u, [50, 100, 100])
+
+# 3. Fuzzify Crisp Inputs
+temp_in, hum_in = 32, 70
+t_cold = np.interp(temp_in, temp_u, temp_cold)
+t_warm = np.interp(temp_in, temp_u, temp_warm)
+t_hot  = np.interp(temp_in, temp_u, temp_hot)
+
+h_dry    = np.interp(hum_in, hum_u, hum_dry)
+h_normal = np.interp(hum_in, hum_u, hum_normal)
+h_wet    = np.interp(hum_in, hum_u, hum_wet)
+
+# 4. Evaluate Rules (& = min, | = max)
+r1_strength = min(t_hot, h_wet)
+r2_strength = max(t_warm, h_normal)
+r3_strength = min(t_cold, h_dry)
+
+# 5. Aggregate & Defuzzify (Centroid)
+aggregated = np.fmax(
+    np.fmin(r1_strength, fan_fast),
+    np.fmax(
+        np.fmin(r2_strength, fan_medium),
+        np.fmin(r3_strength, fan_slow)
+    )
+)
+
+fan_output = np.sum(fan_u * aggregated) / np.sum(aggregated)
+print("Output:", round(fan_output, 4))
